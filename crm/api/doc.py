@@ -88,7 +88,6 @@ def get_data(
 		"page_length": page_length,
 		"page_length_count": page_length_count,
 		"start": query.start if view_type not in ("kanban", "group_by") else 0,  # athen: paging
-		"start": start if view_type not in ("kanban", "group_by") else 0,
 		"is_default": is_default,
 		"views": get_views(doctype),
 		"total_count": get_count(doctype, filters),
