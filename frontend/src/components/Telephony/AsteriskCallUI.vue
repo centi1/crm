@@ -409,9 +409,14 @@ function makeOutgoingCall(number) {
   })
 }
 
+// true while the popup is showing an incoming call that is still ringing on this agent's phone
+// (opened before anyone answered); false once this agent has picked up
+const ringingOnly = ref(false)
+
 function setup() {
   $socket.on('asterisk_call', (data) => {
     const { user } = sessionStore()
+    const me = user || user.value
 
     if (showCallPopup.value || showSmallCallPopup.value) {
       // outgoing calls carry CallSid, incoming ones only call_id
@@ -420,9 +425,35 @@ function setup() {
         // A status update for a different call than the one this tab is showing.
         return
       }
+      if (ringingOnly.value) {
+        if (data.agent === me) {
+          ringingOnly.value = false
+        } else if (
+          data.agent ||
+          data.status !== 'Ringing' ||
+          (data.ringing_agents && !data.ringing_agents.includes(me))
+        ) {
+          // someone else picked up, nobody did (the missed-call task covers that), or this
+          // agent's phone stopped ringing while the others carry on
+          ringingOnly.value = false
+          closeCallPopup()
+          return
+        }
+      }
       callData.value = { ...callData.value, ...data }
-    } else if (data.direction === 'incoming' && data.agent === (user || user.value)) {
+    } else if (data.direction === 'incoming' && data.agent === me) {
       // An incoming call this agent just picked up
+      ringingOnly.value = false
+      callData.value = data
+      phoneNumber.value = data.from_number
+      showCallPopup.value = true
+    } else if (
+      data.direction === 'incoming' &&
+      data.status === 'Ringing' &&
+      (data.ringing_agents || []).includes(me)
+    ) {
+      // An incoming call ringing on this agent's phone: show who is calling before the pick-up
+      ringingOnly.value = true
       callData.value = data
       phoneNumber.value = data.from_number
       showCallPopup.value = true
