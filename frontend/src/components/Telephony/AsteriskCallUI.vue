@@ -253,10 +253,23 @@ function toggleCallPopup() {
 
 const { width, height } = useWindowSize()
 
-let { style } = useDraggable(callPopupHeader, {
+let { style, x, y } = useDraggable(callPopupHeader, {
   initialValue: { x: width.value - 350, y: height.value - 250 },
   preventDefault: true,
 })
+
+// The start position is taken from the window size at page load. A browser window made smaller
+// afterwards (or a popup dragged out of view) left the popup outside the visible page, so an
+// incoming call showed nothing. Keep the 280px-wide popup inside the window whenever it opens
+// and whenever the window is resized.
+function keepPopupInView() {
+  const maxX = Math.max(10, width.value - 290)
+  const maxY = Math.max(10, height.value - 190)
+  x.value = Math.min(Math.max(10, x.value), maxX)
+  y.value = Math.min(Math.max(10, y.value), maxY)
+}
+
+watch([width, height, showCallPopup], keepPopupInView)
 
 const callStatus = ref('')
 const phoneNumber = ref('')
