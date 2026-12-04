@@ -398,6 +398,7 @@ import LostReasonModal from '@/components/Modals/LostReasonModal.vue'
 import { getSettings } from '@/stores/settings'
 import { globalStore } from '@/stores/global'
 import { viewsStore } from '@/stores/views'
+import { viewRoute } from '@/utils/landingPage'
 import { usersStore } from '@/stores/users'
 import { organizationsStore } from '@/stores/organizations'
 import { statusesStore } from '@/stores/statuses'
@@ -455,7 +456,12 @@ const emit = defineEmits(['clearFilters'])
 
 const { brand } = getSettings()
 const { $dialog, $socket } = globalStore()
-const { reload: reloadView, getDefaultView, getView } = viewsStore()
+const {
+  reload: reloadView,
+  getDefaultView,
+  getView,
+  getPublicViews,
+} = viewsStore()
 const { isManager, getUser } = usersStore()
 const { organizations } = organizationsStore()
 const { getLeadStatus, getDealStatus } = statusesStore()
@@ -1373,7 +1379,38 @@ function applyQuickFilter(filter, value) {
   updateFilter(filters)
 }
 
+// Clearing every filter inside a public view that has filters of its own (e.g. "Hyperlocal Enquiries") left
+// the page under that view's name while it listed everything. When a public view of the same list exists with
+// no filters ("All Enquiries"), go there instead (user 2026-12-04).
+function unfilteredViewRoute(filters) {
+  if (!route.query.view || Object.keys(filters || {}).length) return null
+  const current = getView(route.query.view, route.params.viewType, props.doctype)
+  if (!current?.public || isEmptyFilters(current.filters)) return null
+  const target = getPublicViews().find(
+    (v) =>
+      v.name !== current.name &&
+      v.dt === current.dt &&
+      v.type === current.type &&
+      isEmptyFilters(v.filters),
+  )
+  return target ? viewRoute(target) : null
+}
+
+function isEmptyFilters(filters) {
+  try {
+    const parsed = typeof filters === 'string' ? JSON.parse(filters || '{}') : filters
+    return !parsed || Object.keys(parsed).length === 0
+  } catch (e) {
+    return false
+  }
+}
+
 function updateFilter(filters) {
+  const unfiltered = unfilteredViewRoute(filters)
+  if (unfiltered) {
+    router.push(unfiltered)
+    return
+  }
   viewUpdated.value = true
   if (!defaultParams.value) {
     defaultParams.value = getParams()
