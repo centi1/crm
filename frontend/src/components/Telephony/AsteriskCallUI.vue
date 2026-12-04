@@ -200,7 +200,18 @@
         </div>
 
         <Button
-          v-if="(note.name || task.name) && dirty"
+          v-if="canHangUp"
+          class="shrink-0"
+          theme="red"
+          variant="solid"
+          size="md"
+          icon="lucide-phone-off"
+          :tooltip="__('End call')"
+          :loading="hangingUp"
+          @click="hangUp"
+        />
+        <Button
+          v-else-if="(note.name || task.name) && dirty"
           class="bg-surface-base !text-ink-gray-9 hover:!bg-surface-gray-3"
           variant="solid"
           :label="__('Update')"
@@ -237,7 +248,7 @@ import { globalStore } from '@/stores/global'
 import { sessionStore } from '@/stores/session'
 import { useDraggable, useWindowSize } from '@vueuse/core'
 import { Avatar, Button, createResource, toast } from 'frappe-ui'
-import { ref, onBeforeUnmount, watch, nextTick } from 'vue'
+import { ref, computed, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 
 const { $socket } = globalStore()
@@ -418,6 +429,34 @@ function makeOutgoingCall(number) {
     },
     onError(err) {
       toast.error(err.messages[0])
+    },
+  })
+}
+
+// End the call from the popup (user 2026-12-04: no way to disconnect from the CRM). Shown while the call is
+// being set up, ringing or connected; not for an incoming call still ringing here (there is nothing to end yet).
+const hangingUp = ref(false)
+const canHangUp = computed(
+  () =>
+    ['Calling...', 'Ringing...', 'In progress'].includes(callStatus.value) &&
+    !ringingOnly.value &&
+    Boolean(callData.value?.CallSid || callData.value?.call_id),
+)
+
+function hangUp() {
+  hangingUp.value = true
+  createResource({
+    url: 'crm.integrations.asterisk.handler.hangup_call',
+    params: { call_id: callData.value.CallSid || callData.value.call_id },
+    auto: true,
+    onSuccess(r) {
+      hangingUp.value = false
+      // the bridge no longer knows the call (already over): close the stale popup state
+      if (r?.status === 'not active') callStatus.value = 'Call ended'
+    },
+    onError(err) {
+      hangingUp.value = false
+      toast.error(err.messages?.[0] || __('Could not end the call'))
     },
   })
 }

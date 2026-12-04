@@ -2,9 +2,35 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
 import path from 'path'
+import fs from 'fs'
 import { VitePWA } from 'vite-plugin-pwa'
 import frappeui from 'frappe-ui/vite'
 import { whatsappUISource } from './whatsapp-ui.js'
+
+// Frappe's ui package publishes subpaths such as `@framework/ui/FormLayout` through the "exports" of its
+// package.json, and moves the files behind them (FormLayout went to src/components/FormLayout on 3 Dec 2026,
+// which broke the build: @whatsapp/ui imports the published name). The alias below maps '@framework/ui' to the
+// src folder, which bypasses "exports", so list every published subpath whose file is not at src/<name>.
+function frameworkUIExports() {
+  const root = path.resolve(import.meta.dirname, '../../frappe/ui')
+  const aliases = {}
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+    for (const [name, target] of Object.entries(pkg.exports || {})) {
+      const file = typeof target === 'string' ? target : target?.import
+      // only files under src/: './island' has its own alias above this one and is used as a folder
+      if (name === '.' || name.includes('*') || !file || !file.startsWith('./src/')) continue
+      const sub = name.replace(/^\.\//, '')
+      const direct = path.join(root, 'src', sub)
+      if (['', '.ts', '.js', '.vue'].some((ext) => fs.existsSync(direct + ext))) continue
+      aliases['@framework/ui/' + sub] = path.resolve(root, file)
+    }
+  } catch (e) {
+    console.warn('frappe/ui exports not read:', e.message)
+  }
+  // longest first: '@framework/ui/experimental/List' must win over a shorter name
+  return Object.fromEntries(Object.entries(aliases).sort((a, b) => b[0].length - a[0].length))
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(() => {
@@ -69,6 +95,7 @@ export default defineConfig(() => {
         '@whatsapp/ui': whatsappUISource(),
         // same shape for @framework/ui: its account form pieces (Grid, Link) are
         // what @whatsapp/ui's AccountForm is built on
+        ...frameworkUIExports(),
         '@framework/ui': path.resolve(
           import.meta.dirname,
           '../../frappe/ui/src',
@@ -102,6 +129,9 @@ export default defineConfig(() => {
         'leaflet.locatecontrol',
         // ConditionBuilder's drag handles; resolved from the host for the same reason
         'vuedraggable',
+        // AutomationCanvas's flow editor; resolved from the host for the same reason
+        '@vue-flow/core',
+        '@vue-flow/background',
         '@tiptap/core',
         '@tiptap/pm',
         '@tiptap/vue-3',
@@ -116,6 +146,8 @@ export default defineConfig(() => {
         '@codemirror/language',
         '@codemirror/search',
         'marked',
+        // the kit's Text Editor read view highlights code blocks with it (lazy)
+        'lowlight',
       ],
     },
     optimizeDeps: {

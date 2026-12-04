@@ -77,6 +77,34 @@ def make_a_call(to_number: str, from_number: str | None = None):
 	return {"CallSid": call_id, "call_log_creation_failed": call_log_creation_failed}
 
 
+# Hang up from the CRM call popup
+@frappe.whitelist()
+def hangup_call(call_id: str):
+	"""End the call shown in this user's call popup. Only the agent on the call may end it."""
+	if not is_integration_enabled():
+		frappe.throw(_("Please setup Asterisk integration"), title=_("Integration Not Enabled"))
+
+	call = frappe.db.get_value("CRM Call Log", call_id, ["caller", "receiver", "type"], as_dict=True)
+	if not call:
+		frappe.throw(_("Call not found"))
+	agent = call.caller if call.type == "Outgoing" else call.receiver
+	if frappe.session.user not in (agent, "Administrator"):
+		frappe.throw(_("Only the person on this call can end it"), frappe.PermissionError)
+
+	settings = get_asterisk_settings()
+	try:
+		response = requests.post(
+			f"{settings.bridge_url.rstrip('/')}/hangup",
+			json={"call_id": call_id},
+			headers={"X-Api-Key": settings.get_password("bridge_api_key")},
+			timeout=10,
+		)
+		response.raise_for_status()
+	except requests.exceptions.RequestException as e:
+		frappe.throw(_("Could not reach the Asterisk bridge: {0}").format(str(e)), title=_("Bridge Error"))
+	return response.json()
+
+
 # Call status webhook (from our own ARI bridge)
 @frappe.whitelist(allow_guest=True)
 def handle_request(**kwargs):
