@@ -12,20 +12,19 @@ import router from '@/router'
 import { BUILT_IN_PAGES, getDoctypeRoute } from '@/utils/doctypeRoutes'
 import { viewRoute } from '@/utils/landingPage'
 
+// Home and Dashboard are in the phone menu too (user 2026-12-04; upstream keeps them desktop only).
 export const navigationItems = [
   {
     key: 'home',
     label: 'Home',
     icon: LucideHouse,
     route: 'Home',
-    desktopOnly: true,
   },
   {
     key: 'dashboard',
     label: 'Dashboard',
     icon: LucideLayoutDashboard,
     route: 'Dashboard',
-    desktopOnly: true,
   },
   { key: 'leads', label: 'Leads', icon: LeadsIcon, route: 'Leads' },
   { key: 'deals', label: 'Deals', icon: DealsIcon, route: 'Deals' },
