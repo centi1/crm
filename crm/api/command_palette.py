@@ -153,6 +153,10 @@ def _search_all(query: str):
 
 def _search_doctype(doctype: str, config: tuple, query: str):
 	_route, title_field, search_fields = config
+	# athen: also the doctype's own Search Fields (a site setting), e.g. the DMS enquiry number on CRM Lead
+	meta = frappe.get_meta(doctype)
+	extra = [f for f in meta.get_search_fields() if f != "name" and f not in search_fields and meta.has_field(f)]
+	search_fields = [*search_fields, *extra]
 	fields = ["name", title_field, *search_fields]
 	rows = frappe.get_list(
 		doctype,

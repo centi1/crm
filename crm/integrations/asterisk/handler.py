@@ -23,7 +23,12 @@ MISSED_STATUSES = ("No Answer", "Busy", "Failed", "Canceled")
 
 # Outgoing Call
 @frappe.whitelist()
-def make_a_call(to_number: str, from_number: str | None = None):
+def make_a_call(
+	to_number: str,
+	from_number: str | None = None,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+):
 	if not is_integration_enabled():
 		frappe.throw(_("Please setup Asterisk integration"), title=_("Integration Not Enabled"))
 
@@ -67,6 +72,7 @@ def make_a_call(to_number: str, from_number: str | None = None):
 			call_type="Outgoing",
 			agent=frappe.session.user,
 			status="Initiated",
+			reference=_call_reference(reference_doctype, reference_name),
 		)
 	except Exception:
 		frappe.db.rollback()
@@ -197,6 +203,7 @@ def create_call_log(
 	status="Ringing",
 	call_type="Incoming",
 	medium=None,
+	reference=None,
 ):
 	call_log = frappe.new_doc("CRM Call Log")
 	call_log.id = call_id
@@ -214,11 +221,26 @@ def create_call_log(
 
 	# link call log with lead/deal
 	contact_number = from_number if call_type == "Incoming" else to_number
-	link(contact_number, call_log)
+	if reference:
+		# the record the call was started from: several enquiries can share one mobile number, so the number
+		# alone cannot say which enquiry a call (and its transcript) belongs to
+		call_log.reference_doctype, call_log.reference_docname = reference
+		call_log.link_with_reference_doc(*reference)
+	else:
+		link(contact_number, call_log)
 
 	call_log.save(ignore_permissions=True)
 	frappe.db.commit()
 	return call_log
+
+
+def _call_reference(doctype, name):
+	"""The lead / deal a click-to-call was started from, if the caller may read it."""
+	if doctype not in ("CRM Lead", "CRM Deal") or not name:
+		return None
+	if not frappe.db.exists(doctype, name) or not frappe.has_permission(doctype, "read", name):
+		return None
+	return doctype, name
 
 
 def link(contact_number, call_log):

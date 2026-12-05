@@ -405,12 +405,25 @@ function updateWindowHeight(condition) {
   callPopup.style.top = updatedTop + 'px'
 }
 
+// The enquiry page the call is started from: the call log, its recording and its transcript are filed on that
+// record. Several enquiries can share a mobile number, so the number alone is not enough.
+function callReference() {
+  const current = router.currentRoute.value
+  if (current.name === 'Lead' && current.params.leadId) {
+    return { reference_doctype: 'CRM Lead', reference_name: current.params.leadId }
+  }
+  if (current.name === 'Deal' && current.params.dealId) {
+    return { reference_doctype: 'CRM Deal', reference_name: current.params.dealId }
+  }
+  return {}
+}
+
 function makeOutgoingCall(number) {
   phoneNumber.value = number
 
   createResource({
     url: 'crm.integrations.asterisk.handler.make_a_call',
-    params: { to_number: phoneNumber.value },
+    params: { to_number: phoneNumber.value, ...callReference() },
     auto: true,
     onSuccess(callDetails) {
       callData.value = callDetails
