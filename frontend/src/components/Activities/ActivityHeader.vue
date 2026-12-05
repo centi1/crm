@@ -102,7 +102,7 @@ const props = defineProps({
   customPane: { type: Boolean, default: false },
 })
 
-const { makeCall } = globalStore()
+const { makeCallFor } = globalStore()
 
 const activeTab = defineModel({ type: String })
 const showFilesUploader = defineModel('showFilesUploader', { type: Boolean })
@@ -133,7 +133,7 @@ const defaultActions = computed(() => {
     {
       icon: h(PhoneIcon, { class: 'h-4 w-4' }),
       label: __('Make a Call'),
-      onClick: () => makeCall(props.doc.mobile_no),
+      onClick: () => makeCallFor(props.doc),
       condition: () => callEnabled.value,
     },
     {
@@ -176,7 +176,7 @@ const callActions = computed(() => {
     {
       label: __('Make a Call'),
       icon: h(PhoneIcon, { class: 'h-4 w-4' }),
-      onClick: () => makeCall(props.doc.mobile_no),
+      onClick: () => makeCallFor(props.doc),
       condition: () => callEnabled.value,
     },
   ]

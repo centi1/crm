@@ -138,8 +138,8 @@
                   :icon="PhoneIcon"
                   @click="
                     () =>
-                      doc.mobile_no
-                        ? makeCall(doc.mobile_no)
+                      doc.mobile_no || doc.phone
+                        ? makeCallFor(doc)
                         : toast.error(
                             __('Please set a mobile number to make calls'),
                           )
@@ -325,7 +325,7 @@ import { useUnsavedChangesWarning } from '@/composables/useUnsavedChangesWarning
 import { useVisitedRecords } from '@/composables/useVisitedRecords'
 
 const { brand } = getSettings()
-const { $dialog, $socket, makeCall } = globalStore()
+const { $dialog, $socket, makeCallFor } = globalStore()
 const { statusOptions, getLeadStatus } = statusesStore()
 const { doctypeMeta } = getMeta('CRM Lead')
 
@@ -539,13 +539,13 @@ function communicationCommands() {
       perform: openEmailBox,
     })
   }
-  if (doc.value.mobile_no && callEnabled.value) {
+  if ((doc.value.mobile_no || doc.value.phone) && callEnabled.value) {
     commands.push({
       id: 'lead-call',
       title: 'Make a call',
       group: 'Lead',
       icon: 'phone',
-      perform: () => makeCall(doc.value.mobile_no),
+      perform: () => makeCallFor(doc.value),
     })
   }
   return commands
