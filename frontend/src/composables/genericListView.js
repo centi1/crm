@@ -1,4 +1,5 @@
 import { syncFiltersWithRoute } from '@/composables/genericListRoute'
+import { viewRoute } from '@/utils/landingPage'
 import { takeGroupByRequest } from '@/composables/groupByRequest'
 import { isPhone } from '@/composables/phone'
 import { trackCachedList } from '@/data/listCache'
@@ -20,6 +21,7 @@ import {
   getQueryFilters,
   getResponseState,
   getSavedViewState,
+  getStartTaggedFetcher,
   getStoredPageSize,
   getWireFilters,
   isSameFilter,
@@ -71,7 +73,12 @@ export function useGenericListView({
   pageQueryKeys = [],
 }) {
   const isKanban = viewType === 'kanban'
-  const { views, getView, reload: reloadViews } = viewsStore()
+  const {
+    views,
+    getView,
+    getPublicViews,
+    reload: reloadViews,
+  } = viewsStore()
 
   const conditions = ref([])
   const sort = ref([])
@@ -83,6 +90,10 @@ export function useGenericListView({
     viewType === 'cards' ? Math.max(...CARDS_PAGE_SIZES) : Infinity
   const pageSize = ref(Math.min(getStoredPageSize(doctype) || 20, maxPageSize))
   const pageLength = ref(pageSize.value)
+  // athen: Previous / Next paging of a List view: the rows skipped before the
+  // first one shown. A phone list scrolls on with Load more instead.
+  const hasPager = viewType === 'list'
+  const start = ref(0)
   // true from a load until the latest load ends; resource.loading turns false
   // as soon as any replaced load ends
   const loading = ref(false)
@@ -132,7 +143,10 @@ export function useGenericListView({
       : 'crm.api.list_view.get_list_view',
     cache: listKey,
     // only the latest request's answer counts, success or error
-    resourceFetcher: getLatestOnlyFetcher(getPagedListFetcher(frappeRequest)),
+    // each answer says which `start` it is for, so the serial number and the pager follow it
+    resourceFetcher: getLatestOnlyFetcher(
+      getStartTaggedFetcher(getPagedListFetcher(frappeRequest)),
+    ),
   })
   trackCachedList(doctype, listKey)
 
@@ -194,6 +208,12 @@ export function useGenericListView({
   function onLoad(response) {
     answered = true
     stopCached?.()
+    // athen: a page past the end (records deleted or filters changed meanwhile)
+    // goes back to the first page rather than showing nothing
+    if (start.value > 0 && !response.records?.length) {
+      start.value = 0
+      return
+    }
     onResponse(response)
   }
 
@@ -211,6 +231,8 @@ export function useGenericListView({
     if (!seeded) setFilters(getSeedFilters())
     const cachedFilters = JSON.stringify(cached.view?.filters || {})
     if (cachedFilters !== JSON.stringify(filters.value)) return
+    // a later page's rows are not this visit's first page
+    if ((cached.start || 0) !== start.value) return
     // the refresh asks for as many rows as are drawn
     const drawn = cached.records?.length || 0
     if (!isKanban && drawn > pageLength.value) {
@@ -267,6 +289,7 @@ export function useGenericListView({
     return {
       ...common,
       page_length: pageLength.value,
+      ...(start.value ? { start: start.value } : {}),
       // the phone list shows no capped total; a loaded page past the cap keeps its count
       count_limit: isPhone.value ? 0 : Math.max(COUNT_LIMIT, pageLength.value),
       view_type: viewType,
@@ -446,10 +469,57 @@ export function useGenericListView({
     pageLength.value += pageSize.value
   }
 
+  // athen: another filter, sort or page size starts again at the first page;
+  // sync, so the request this change makes already asks for it
+  watch(
+    () => JSON.stringify([filters.value, orderBy.value, pageSize.value]),
+    () => (start.value = 0),
+    { flush: 'sync' },
+  )
+
+  /**
+   * athen: Previous (-1) or Next (1) page. Next continues after every row on
+   * screen, Load more's too; either shows one page size of rows.
+   */
+  function goPage(direction) {
+    if (!hasPager || loading.value) return
+    const shown = data.value?.records?.length || pageSize.value
+    const next =
+      direction > 0 ? start.value + shown : start.value - pageSize.value
+    start.value = Math.max(0, next)
+    pageLength.value = pageSize.value
+  }
+
   function setPageSize(size) {
     pageSize.value = size
     pageLength.value = size
     storePageSize(doctype, size)
+  }
+
+  // athen (2026-12-04): clearing every filter of a public view that has filters
+  // of its own (such as "Hyperlocal Enquiries") would list everything under that
+  // view's name; a public view of the same list with no filters opens instead
+  if (viewName) {
+    watch(userFilters, (current) => {
+      if (!seeded || Object.keys(current).length) return
+      const target = getUnfilteredPublicView()
+      if (target) router.push(viewRoute(target))
+    })
+  }
+
+  function getUnfilteredPublicView() {
+    const view = savedView.value
+    if (!view?.public || isEmptyViewFilters(view.filters)) return null
+    const publicViews = getPublicViews?.() || []
+    return (
+      publicViews.find(
+        (other) =>
+          other.name !== view.name &&
+          other.dt === view.dt &&
+          other.type === view.type &&
+          isEmptyViewFilters(other.filters),
+      ) || null
+    )
   }
 
   function clearFilters() {
@@ -497,8 +567,22 @@ export function useGenericListView({
     saveScrollTop,
     takeScrollTop,
     loadMore,
+    start,
+    hasPager,
+    goPage,
     setPageSize,
     setSplitField,
     getParams,
+  }
+}
+
+// a saved view's filters: a JSON string or a dict
+function isEmptyViewFilters(filters) {
+  try {
+    const parsed =
+      typeof filters === 'string' ? JSON.parse(filters || '{}') : filters
+    return !parsed || Object.keys(parsed).length === 0
+  } catch {
+    return false
   }
 }

@@ -6,7 +6,7 @@
     :placeholder="placeholder"
     :loading="search.loading"
     :filterable="false"
-    @update:open="(open) => open && (query = '')"
+    @update:open="onOpen"
   />
 </template>
 
@@ -45,20 +45,25 @@ watch(
   (data) => data?.forEach((o) => (labels.value[o.value] = o.label)),
 )
 
-watchDebounced(
-  [query, () => props.doctype],
-  () => {
-    search.update({
-      params: {
-        txt: query.value,
-        doctype: props.doctype,
-        page_length: PAGE_LENGTH,
-      },
-    })
-    search.reload()
-  },
-  { debounce: 300, immediate: true },
-)
+function load() {
+  search.update({
+    params: {
+      txt: query.value,
+      doctype: props.doctype,
+      page_length: PAGE_LENGTH,
+    },
+  })
+  search.reload()
+}
+
+// the options load when the drop-down first opens, not with every list
+watchDebounced([query, () => props.doctype], load, { debounce: 300 })
+
+function onOpen(open) {
+  if (!open) return
+  query.value = ''
+  if (!search.data && !search.loading) load()
+}
 
 // selected values are kept in the list even when the current search does not
 // return them, otherwise MultiSelect drops them from its trigger summary

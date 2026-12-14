@@ -192,12 +192,16 @@
         :rowCount="records.length"
         :totalCount="totalCount"
         :totalCapped="isTotalCapped"
+        :pager="view.hasPager"
+        :start="response.start || 0"
         :saveBarOpen="isSaveBarOpen"
         :canCreate="!!permissions.create"
         :likeFiltered="hasLikedFilter(view.userFilters.value, user)"
         :columnMenu="columnMenu"
         @toggleLikeFilter="view.filterBy('_liked_by', getLikedFilter(user))"
         @loadMore="view.loadMore"
+        @previous="view.goPage(-1)"
+        @next="view.goPage(1)"
         @pageSize="view.setPageSize"
         @count="countAll"
         @selectionsChanged="(selections) => (selectionCount = selections.size)"
@@ -341,6 +345,7 @@ import {
   getLikedFilter,
   hasLikedFilter,
   resolveCurrentUser,
+  withSerialNumbers,
 } from '@/utils/genericListView'
 import { sessionStore } from '@/stores/session'
 import { call, toast, usePageMeta } from 'frappe-ui'
@@ -451,7 +456,14 @@ usePageMeta(() => ({
 
 // the last response, of either view type: records or columns, totals, titles, permissions
 const response = computed(() => view.data.value || {})
-const records = computed(() => response.value.records || [])
+// athen: a column on "idx" is the running serial number of the list, across pages
+const records = computed(() =>
+  withSerialNumbers(
+    response.value.records || [],
+    response.value.start || 0,
+    view.settings.columns,
+  ),
+)
 const permissions = computed(() => response.value.permissions || {})
 const isLoaded = computed(() => !!view.data.value)
 // the view loads only after the meta, so a failed meta load shows here

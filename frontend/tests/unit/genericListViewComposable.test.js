@@ -396,4 +396,34 @@ describe('useGenericListView', () => {
     expect(view.route.query).toEqual({})
     expect(view.filters.value).toEqual({})
   })
+
+  it('pages with Previous / Next from the start offset, back to the first page on a filter (athen)', async () => {
+    const view = await openStandardList()
+    const rows = (n) => Array.from({ length: n }, (_, i) => ({ name: `r${i}` }))
+    view.load()
+    requests.at(-1).resolve(getResponse(rows(20)))
+    await flush()
+
+    view.goPage(1)
+    await nextTick()
+    expect(requests.at(-1).params.start).toBe(20)
+    requests.at(-1).resolve(getResponse(rows(20)))
+    await flush()
+    // the answer says which page it is
+    expect(view.data.value.start).toBe(20)
+
+    view.goPage(-1)
+    await nextTick()
+    expect(requests.at(-1).params.start).toBeUndefined()
+    requests.at(-1).resolve(getResponse(rows(20)))
+    await flush()
+
+    view.goPage(1)
+    await nextTick()
+    requests.at(-1).resolve(getResponse(rows(20)))
+    await flush()
+    await typeStatus(view, 'Won')
+    expect(requests.at(-1).params.start).toBeUndefined()
+    expect(view.start.value).toBe(0)
+  })
 })

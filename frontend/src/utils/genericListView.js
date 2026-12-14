@@ -326,6 +326,32 @@ export function getLatestOnlyFetcher(fetcher) {
 }
 
 /**
+ * athen: a list whose columns include `idx` shows there the running serial
+ * number of each row (`start` rows come before the first), not the stored idx.
+ */
+export function withSerialNumbers(records, start = 0, columns = []) {
+  if (!columns?.some((column) => column.key === 'idx')) return records
+  return records.map((record, index) => ({
+    ...record,
+    idx: start + index + 1,
+  }))
+}
+
+/**
+ * athen: wraps a list fetcher so its answer carries the `start` it was asked
+ * for (get_list_view does not echo it): the serial number column and the
+ * Previous / Next pager read it, and a cached later page is told apart.
+ */
+export function getStartTaggedFetcher(fetcher) {
+  return (options) =>
+    fetcher(options).then((data) =>
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? { ...data, start: Number(options.params?.start) || 0 }
+        : data,
+    )
+}
+
+/**
  * Wraps a get_list_view fetcher so a page_length over the server's cap (the
  * largest page size) loads as pages of at most that many rows, joined into one
  * answer: Load more past 500 rows keeps working.

@@ -1,7 +1,8 @@
 <template>
   <div class="flex items-start justify-between gap-2 px-5 pb-2 pt-3">
     <div class="flex min-w-0 flex-1 flex-col">
-      <QuickFilter
+      <!-- athen: Link and Select take several values, dates a range -->
+      <ListQuickFilter
         v-model:filters="conditions"
         v-model:fields="quickFilterFields"
         v-model:customizing="customizing"
@@ -98,7 +99,8 @@ import {
   getDefaultValue,
   getFilterableFields,
 } from '@framework/ui/components/Filter'
-import { QuickFilter } from '@framework/ui/components/QuickFilter'
+import ListQuickFilter from '@/components/ListViews/ListQuickFilter.vue'
+import { getQuickFilterKind } from '@/utils/quickFilterValues'
 import { SortBy } from '@framework/ui/components/SortBy'
 import { Dropdown, call, createResource, toast } from 'frappe-ui'
 import ShortcutTooltip from '@/components/ShortcutTooltip.vue'
@@ -395,8 +397,12 @@ async function openFilter(fieldname) {
   if (field) focusNewFilterValue()
 }
 
-// as Filter's own Add filter makes it
+// as Filter's own Add filter makes it; athen: a Link or Select starts on `in`,
+// several values, as CRM's filters did
 function getCondition(field) {
+  if (['link', 'select'].includes(getQuickFilterKind(field))) {
+    return { field, fieldname: field.fieldname, operator: 'in', value: [] }
+  }
   return {
     field,
     fieldname: field.fieldname,

@@ -155,6 +155,10 @@
     :totalCount="totalCount"
     :totalCapped="totalCapped"
     :hasCounts="!!list.data"
+    :pager="pager"
+    :start="start"
+    @previous="emit('previous')"
+    @next="emit('next')"
     @loadMore="emit('loadMore')"
     @pageSize="(size) => emit('pageSize', size)"
     @count="emit('count')"
@@ -256,6 +260,9 @@ const props = defineProps({
   totalCount: { type: Number, default: 0 },
   // the total is a floor; the footer offers the exact count
   totalCapped: { type: Boolean, default: false },
+  // athen: Previous / Next paging, from the rows skipped before the first one shown
+  pager: { type: Boolean, default: false },
+  start: { type: Number, default: 0 },
   // the page's save bar floats over the last rows
   saveBarOpen: { type: Boolean, default: false },
   // the list's data and reload, as ListBulkActions reads them
@@ -274,6 +281,8 @@ const props = defineProps({
 
 const emit = defineEmits([
   'loadMore',
+  'previous',
+  'next',
   'pageSize',
   'columnResize',
   'columnReset',
