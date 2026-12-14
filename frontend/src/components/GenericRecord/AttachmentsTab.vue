@@ -25,6 +25,14 @@ import AttachmentArea from '@/components/Activities/AttachmentArea.vue'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import { Button, createListResource } from 'frappe-ui'
 
+const PHOTO_LOCATION_FIELDS = [
+  'latitude',
+  'longitude',
+  'map_link',
+  'location_source',
+  'photo_taken_on',
+]
+
 const props = defineProps({
   doctype: { type: String, required: true },
   docname: { type: String, required: true },
@@ -54,6 +62,9 @@ const files = createListResource({
     'is_private',
     'creation',
     'owner',
+    // athen: photo location (custom fields crm/athen/geo.py makes on migrate); AttachmentArea
+    // shows a map pin for a file with a map_link
+    ...PHOTO_LOCATION_FIELDS,
   ],
   filters: {
     attached_to_doctype: props.doctype,

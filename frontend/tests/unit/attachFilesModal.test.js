@@ -4,6 +4,8 @@ import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue'
 const state = vi.hoisted(() => ({ call: null, dialogProps: null }))
 
 vi.mock('frappe-ui', () => ({
+  call: vi.fn(),
+  getCachedListResource: vi.fn(),
   useCall: vi.fn((options) => {
     state.call.options = options
     return state.call

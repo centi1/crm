@@ -14,7 +14,8 @@
 
 <script setup>
 import { FileUploadDialog } from '@framework/ui/FileUpload'
-import { useCall } from 'frappe-ui'
+import { tagPhotoLocations } from '@/utils/photoLocation'
+import { getCachedListResource, useCall } from 'frappe-ui'
 import { computed, watch } from 'vue'
 
 const props = defineProps({
@@ -63,6 +64,17 @@ const restrictions = computed(() => {
 })
 
 function onCommitted(results) {
-  if (results.length) emit('committed', results)
+  if (!results.length) return
+  emit('committed', results)
+  // athen: a photo on a lead or deal gets the browser position (crm/athen/geo.py); the
+  // attachments list shows its map pin once the server has it
+  tagPhotoLocations(props.doctype, results).then((sent) => {
+    if (!sent) return
+    getCachedListResource([
+      'RecordAttachments',
+      props.doctype,
+      props.docname,
+    ])?.reload()
+  })
 }
 </script>
