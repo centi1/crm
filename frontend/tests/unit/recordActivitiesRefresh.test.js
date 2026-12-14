@@ -83,4 +83,22 @@ describe('useRecordActivities refresh on doc_update', () => {
     await vi.runAllTimersAsync()
     expect(timeline.reload).not.toHaveBeenCalled()
   })
+
+  it("refetches when a call log linked to this record changes, only this record's", async () => {
+    const socket = createSocket()
+    const { timeline, close } = openRecordPage(socket)
+    socket.emit('crm_call_log_update', {
+      doctype: 'CRM Organization',
+      docname: 'Other',
+    })
+    await vi.runAllTimersAsync()
+    expect(timeline.reload).not.toHaveBeenCalled()
+    socket.emit('crm_call_log_update', {
+      doctype: 'CRM Organization',
+      docname: 'Acme',
+    })
+    await vi.runAllTimersAsync()
+    expect(timeline.reload).toHaveBeenCalledTimes(1)
+    close()
+  })
 })

@@ -62,6 +62,15 @@ export function useRecordActivities(doctype, name, socket) {
     }
   }
 
+  // athen: a call log linked to this lead / deal was made or changed status (ringing, completed, ...);
+  // crm_call_log.py publishes it to the record's room. The reload keeps the rows on screen and
+  // CallArea follows its prop, so the call row updates in place.
+  const onCallLogUpdate = (data) => {
+    if (data?.doctype === doctype && String(data.docname) === String(name)) {
+      refresh()
+    }
+  }
+
   // a note, task or call log saved or deleted in its dialog over the record
   onRecordDialogWrite(null, refresh)
 
@@ -72,12 +81,14 @@ export function useRecordActivities(doctype, name, socket) {
     leaveRoom = subscribeToDoc(socket, doctype, name)
     socket.on('doc_update', onDocUpdate)
     socket.on('docinfo_update', onDocinfoUpdate)
+    socket.on('crm_call_log_update', onCallLogUpdate)
   })
   onBeforeUnmount(() => {
     isMounted = false
     leaveRoom()
     socket?.off('doc_update', onDocUpdate)
     socket?.off('docinfo_update', onDocinfoUpdate)
+    socket?.off('crm_call_log_update', onCallLogUpdate)
   })
 
   return {
