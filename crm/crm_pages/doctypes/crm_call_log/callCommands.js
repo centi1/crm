@@ -31,7 +31,20 @@ export function callBack(log) {
     (name) => isEnabled(name.toLowerCase()),
     defaultCallingMedium.value,
   )
-  globalStore().makeCall(getOtherNumber(log), medium)
+  // athen: a call back is filed on the call's lead or deal (Asterisk), not looked up by number
+  const reference = getCallReference(log)
+  if (reference) {
+    globalStore().makeCall(getOtherNumber(log), medium, reference)
+  } else {
+    globalStore().makeCall(getOtherNumber(log), medium)
+  }
+}
+
+function getCallReference(log) {
+  const doctype = log.reference_doctype
+  const name = log.reference_docname
+  if (!['CRM Lead', 'CRM Deal'].includes(doctype) || !name) return null
+  return { reference_doctype: doctype, reference_name: name }
 }
 
 /**
