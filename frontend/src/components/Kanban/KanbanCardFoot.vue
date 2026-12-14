@@ -81,7 +81,18 @@ const actions = computed(() =>
 )
 
 function run(key) {
-  if (key === 'call') return globalStore().makeCall(phone.value)
+  if (key === 'call') return callRecord()
   openActivityForm(key, props.doctype, props.record.name, () => emit('created'))
 }
+
+// a lead or deal card with both Mobile No. and Phone asks which one to dial
+function callRecord() {
+  const { mobile_no, phone: other } = props.record
+  if (SALES_DOCTYPES.includes(props.doctype) && (mobile_no || other)) {
+    return globalStore().makeCallFor(props.record)
+  }
+  return globalStore().makeCall(phone.value)
+}
+
+const SALES_DOCTYPES = ['CRM Lead', 'CRM Deal']
 </script>

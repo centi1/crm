@@ -66,8 +66,8 @@ vi.mock('@/composables/followUp', () => ({
 }))
 const callEnabled = ref(true)
 vi.mock('@/composables/telephony', () => ({ callEnabled }))
-const makeCall = vi.fn()
-vi.mock('@/stores/global', () => ({ globalStore: () => ({ makeCall }) }))
+const makeCallFor = vi.fn()
+vi.mock('@/stores/global', () => ({ globalStore: () => ({ makeCallFor }) }))
 const STATUS_TYPES = { New: 'Open', Lost: 'Lost' }
 vi.mock('@/stores/statuses', () => ({
   statusesStore: () => ({
@@ -389,6 +389,12 @@ describe('CRM Lead record script', () => {
     expect(shown({ mobile_no: '+91 1', website: 'a.in' })).toEqual([
       'call',
       'website',
+      'followUp',
+      'scheduleEvent',
+    ])
+    // the Phone field ("Alternate Mobile") alone also offers Call
+    expect(shown({ phone: '+91 2' })).toEqual([
+      'call',
       'followUp',
       'scheduleEvent',
     ])

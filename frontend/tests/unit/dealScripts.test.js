@@ -43,8 +43,8 @@ vi.mock('@/composables/dealContacts', () => ({
   getDealContactCommands,
   useDealContacts: () => dealContacts,
 }))
-const makeCall = vi.fn()
-vi.mock('@/stores/global', () => ({ globalStore: () => ({ makeCall }) }))
+const makeCallFor = vi.fn()
+vi.mock('@/stores/global', () => ({ globalStore: () => ({ makeCallFor }) }))
 const STATUS_TYPES = { Qualification: 'Open', Lost: 'Lost' }
 vi.mock('@/stores/statuses', () => ({
   statusesStore: () => ({
@@ -155,7 +155,14 @@ describe('CRM Deal record script', () => {
       'call',
     )
     await call.run()
-    expect(makeCall).toHaveBeenCalledWith('+91 1')
+    // makeCallFor asks between Mobile No. and Phone when the deal has both
+    expect(makeCallFor).toHaveBeenCalledWith(
+      expect.objectContaining({ mobile_no: '+91 1' }),
+    )
+
+    // the Phone (Alternate Mobile) alone keeps the button
+    const phoneOnly = open({ phone: '+91 2' }).stores.value.quickActions
+    expect(itemNamed(phoneOnly, 'call').condition).not.toBe(false)
 
     // a hidden action stays in the store, off, so the Arrange page lists it
     const quickActions = open().stores.value.quickActions

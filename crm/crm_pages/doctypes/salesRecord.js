@@ -136,9 +136,12 @@ function getQuickActions(record) {
     call: {
       label: 'Call',
       icon: 'lucide-phone',
+      // a lead or deal with both Mobile No. and Phone (the site's "Alternate
+      // Mobile") asks which one to dial; either number alone shows the button
       hidden: (page) =>
-        page.isNew || !(callEnabled.value && page.doc.mobile_no),
-      run: (page) => globalStore().makeCall(page.doc.mobile_no),
+        page.isNew ||
+        !(callEnabled.value && (page.doc.mobile_no || page.doc.phone)),
+      run: (page) => globalStore().makeCallFor(page.doc),
     },
     website: {
       label: 'Website',
