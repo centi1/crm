@@ -64,6 +64,8 @@ const isDefaultMedium = ref(false)
 
 const show = ref(false)
 const mobileNumber = ref('')
+// the lead or deal the call is filed on, when started from one (Asterisk)
+const callReference = ref(null)
 
 const enabledIntegrations = computed(() =>
   [
@@ -74,7 +76,8 @@ const enabledIntegrations = computed(() =>
 )
 
 // a call back names the call's medium, which wins over the default
-function makeCall(number, medium = null) {
+function makeCall(number, medium = null, reference = null) {
+  callReference.value = reference
   if (medium && isEnabled(medium.toLowerCase())) {
     callMedium.value = medium
     mobileNumber.value = number
@@ -110,7 +113,7 @@ function makeCallUsing() {
   }
 
   if (callMedium.value === 'Asterisk') {
-    asterisk.value.makeOutgoingCall(mobileNumber.value)
+    asterisk.value.makeOutgoingCall(mobileNumber.value, callReference.value)
   }
   show.value = false
 }

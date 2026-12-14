@@ -405,8 +405,9 @@ function updateWindowHeight(condition) {
   callPopup.style.top = updatedTop + 'px'
 }
 
-// The enquiry page the call is started from: the call log, its recording and its transcript are filed on that
-// record. Several enquiries can share a mobile number, so the number alone is not enough.
+// The enquiry the call is started from: the call log, its recording and its transcript are filed on that
+// record. Several enquiries can share a mobile number, so the number alone is not enough. The caller names
+// it (makeCallFor); else the lead / deal page that is open.
 function callReference() {
   const current = router.currentRoute.value
   if (current.name === 'Lead' && current.params.leadId) {
@@ -418,12 +419,12 @@ function callReference() {
   return {}
 }
 
-function makeOutgoingCall(number) {
+function makeOutgoingCall(number, reference = null) {
   phoneNumber.value = number
 
   createResource({
     url: 'crm.integrations.asterisk.handler.make_a_call',
-    params: { to_number: phoneNumber.value, ...callReference() },
+    params: { to_number: phoneNumber.value, ...(reference || callReference()) },
     auto: true,
     onSuccess(callDetails) {
       callData.value = callDetails

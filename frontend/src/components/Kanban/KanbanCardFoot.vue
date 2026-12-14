@@ -89,7 +89,7 @@ function run(key) {
 function callRecord() {
   const { mobile_no, phone: other } = props.record
   if (SALES_DOCTYPES.includes(props.doctype) && (mobile_no || other)) {
-    return globalStore().makeCallFor(props.record)
+    return globalStore().makeCallFor(props.record, props.doctype)
   }
   return globalStore().makeCall(phone.value)
 }

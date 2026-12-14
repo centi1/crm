@@ -141,7 +141,8 @@ function getQuickActions(record) {
       hidden: (page) =>
         page.isNew ||
         !(callEnabled.value && (page.doc.mobile_no || page.doc.phone)),
-      run: (page) => globalStore().makeCallFor(page.doc),
+      // filed on this record (Asterisk), see makeCallFor
+      run: (page) => globalStore().makeCallFor(page.doc, record.doctype),
     },
     website: {
       label: 'Website',

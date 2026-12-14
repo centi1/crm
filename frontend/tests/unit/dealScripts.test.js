@@ -156,8 +156,10 @@ describe('CRM Deal record script', () => {
     )
     await call.run()
     // makeCallFor asks between Mobile No. and Phone when the deal has both
+    // and files the call on the deal
     expect(makeCallFor).toHaveBeenCalledWith(
       expect.objectContaining({ mobile_no: '+91 1' }),
+      'CRM Deal',
     )
 
     // the Phone (Alternate Mobile) alone keeps the button
