@@ -21,11 +21,6 @@ export function closeMobileSidebar(then) {
   mobileSidebarOpened.value = false
 }
 
-export function onMobileSidebarClosed() {
-  afterMobileSidebarClosed?.()
-  afterMobileSidebarClosed = null
-}
-
 export const isMobileView = computed(() => window.innerWidth < 768)
 
 export const disableSettingModalOutsideClick = ref(false)
@@ -40,11 +35,16 @@ export const showSettings = computed(() => settingsPageInUrl.value !== null)
 /** The page key in the settings address, '' for a bare "#settings". */
 export const activeSettingsPage = computed(() => settingsPageInUrl.value || '')
 
+/** The setting the shown page brings into view: `{ label, description }`, translated. */
+export const settingToReveal = ref(null)
+
 /**
  * Opens CRM Settings over the current route at a page key ('' for the first
  * page; on a phone, the list of pages). Older callers may pass a page label.
+ * `setting` names one setting on that page to scroll to and mark.
  */
-export async function openSettings(page = '') {
+export async function openSettings(page = '', { setting } = {}) {
+  settingToReveal.value = setting || null
   if (!showSettings.value) {
     // each settings entry remembers the entry that opened Settings, so closing returns there
     const opener = window.history.state?.position ?? null

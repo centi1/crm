@@ -13,8 +13,10 @@
   >
     <template #default="{ openFileSelector, uploading, progress }">
       <nav
+        :ref="() => (selectFile = openFileSelector)"
         class="grid shrink-0 auto-cols-fr grid-flow-col border-t border-outline-gray-2 bg-surface-base pb-[env(safe-area-inset-bottom)]"
         :aria-label="__('Quick actions')"
+        data-quick-actions-phone
       >
         <button
           v-for="action in shown"
@@ -29,7 +31,7 @@
             {{
               action.key === 'attach' && uploading
                 ? `${progress}%`
-                : __(action.label)
+                : __(action.shortLabel || action.label)
             }}
           </span>
         </button>
@@ -45,38 +47,67 @@
       </nav>
     </template>
   </FileUploader>
+  <ConfirmSheet
+    v-if="canResetLayout"
+    v-model:open="isResetAsked"
+    :title="__('Reset to team layout?')"
+    :message="__('Your own layout of this page will be removed.')"
+    :confirmLabel="__('Reset to team layout')"
+    @confirm="resetLayout"
+  />
 </template>
 
 <script setup>
 import { getHeaderActionGroups } from '@/utils/pageExtensions'
 import DropdownSheet from '@/components/DropdownSheet.vue'
+import ConfirmSheet from '@/components/GenericRecord/phone/ConfirmSheet.vue'
 import {
   SHOWN_QUICK_ACTIONS,
   getAttachError,
   getAttachOptions,
 } from '@/utils/recordPagePhone'
 import { FileUploader, toast, useCall } from 'frappe-ui'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 const props = defineProps({
   doctype: { type: String, required: true },
   name: { type: String, required: true },
   /** The More sheet's title: the record's. */
   title: { type: String, required: true },
-  /** `{ key, label, icon }` in bar order (getQuickActions). */
+  /** `{ key, label, shortLabel, icon }` in bar order (getQuickActions); the bar shows `shortLabel` when set. */
   actions: { type: Array, required: true },
   canDuplicate: { type: Boolean, default: false },
   canDelete: { type: Boolean, default: false },
   /** The page's header actions, as the desktop header shows them. */
   headerActions: { type: Array, default: () => [] },
+  /** Whether the user has their own layout of the page: More offers Reset to team layout. */
+  canResetLayout: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['run', 'attached', 'duplicate', 'openDesk', 'delete'])
+const emit = defineEmits([
+  'run',
+  'attached',
+  'duplicate',
+  'openDesk',
+  'resetLayout',
+  'delete',
+])
+
+const isResetAsked = ref(false)
+
+function resetLayout() {
+  isResetAsked.value = false
+  emit('resetLayout')
+}
 
 const BUTTON_CLASS =
   'flex min-h-14 flex-col items-center justify-center gap-1 py-2 text-ink-gray-7 active:bg-surface-gray-2'
 
 const shown = computed(() => props.actions.slice(0, SHOWN_QUICK_ACTIONS))
+
+// the uploader's file picker, for an Upload from elsewhere on the page
+let selectFile = null
+defineExpose({ attach: () => selectFile?.() })
 
 // the desktop uploader's defaults, and cache
 const uploaderDefaults = useCall({
@@ -114,10 +145,20 @@ function getMoreOptions(openFileSelector) {
       hideLabel: true,
       options: [
         { label: __('Copy link'), icon: 'lucide-link', onClick: copyLink },
+        {
+          label: __('Copy record ID'),
+          icon: 'lucide-copy',
+          onClick: () => copyText(props.name, __('Record ID copied')),
+        },
         props.canDuplicate && {
           label: __('Duplicate'),
           icon: 'lucide-copy',
           onClick: () => emit('duplicate'),
+        },
+        props.canResetLayout && {
+          label: __('Reset to team layout'),
+          icon: 'lucide-rotate-ccw',
+          onClick: () => (isResetAsked.value = true),
         },
         {
           label: __('Open in Desk'),
@@ -142,8 +183,19 @@ function getMoreOptions(openFileSelector) {
   ].filter(Boolean)
 }
 
-async function copyLink() {
-  await navigator.clipboard.writeText(window.location.href.split('#')[0])
-  toast.success(__('Link copied'))
+function copyLink() {
+  return copyText(window.location.href.split('#')[0], __('Link copied'))
+}
+
+async function copyText(text, message) {
+  await navigator.clipboard.writeText(text)
+  toast.success(message)
 }
 </script>
+
+<style>
+/* the minimized email writer's pill sits above this bar, with the pill's own gap */
+body:has([data-quick-actions-phone]) {
+  --email-pill-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+</style>

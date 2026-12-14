@@ -49,6 +49,7 @@ describe('mergeFormTabs', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = mergeFormTabs(base, [
       { name: 'Connections', condition: false },
+      { name: 'Linked', condition: () => false },
     ])
     expect(result).toEqual(base)
     expect(warn).not.toHaveBeenCalled()
@@ -119,6 +120,19 @@ describe('mergeFormTabs', () => {
     expect(result.map((t) => t.name)).toEqual(['Activity'])
     expect(error).toHaveBeenCalledOnce()
     error.mockRestore()
+  })
+
+  it('draws a script tab icon before the label, not in place of it', () => {
+    const tabs = mergeFormTabs(base, [
+      { name: 'Summary', icon: 'lucide-sparkles', component },
+      { name: 'Activity', icon: 'lucide-zap' },
+    ])
+    const summary = tabs.find((tab) => tab.name === 'Summary')
+    expect(summary.iconLeft).toBe('lucide-sparkles')
+    expect(summary).not.toHaveProperty('icon')
+    const activity = tabs.find((tab) => tab.name === 'Activity')
+    expect(activity.iconLeft).toBe('lucide-zap')
+    expect(activity).not.toHaveProperty('icon')
   })
 
   it('does not let a reactive tab list proxy the component', () => {

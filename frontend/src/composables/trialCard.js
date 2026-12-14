@@ -58,3 +58,9 @@ export function useTrialCard() {
 
   return { trial: visibleTrial }
 }
+
+/** True during a running trial. */
+export function useCanSendTrialFeedback() {
+  const { trial } = useTrialCard()
+  return computed(() => !!trial.value && trial.value.state !== 'Ended')
+}

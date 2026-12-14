@@ -44,6 +44,7 @@
   </Dialog>
 </template>
 <script setup>
+import { getFieldsLayout } from '@/data/quickEntryLayout'
 import FieldLayout from '@/components/FieldLayout/FieldLayout.vue'
 import FieldLayoutEditor from '@/components/FieldLayoutEditor.vue'
 import { useDebounceFn } from '@vueuse/core'
@@ -71,6 +72,7 @@ function getParams() {
 
 const tabs = createResource({
   url: 'crm.fcrm.doctype.crm_fields_layout.crm_fields_layout.get_fields_layout',
+  method: 'GET',
   cache: ['QuickEntryModal', _doctype.value, props.onlyRequired],
   params: getParams(),
   onSuccess(data) {
@@ -119,6 +121,7 @@ function saveChanges() {
   ).then(() => {
     loading.value = false
     show.value = false
+    getFieldsLayout(_doctype.value, type).reload()
     capture('quick_entry_layout_builder', { doctype: _doctype.value })
   })
 }

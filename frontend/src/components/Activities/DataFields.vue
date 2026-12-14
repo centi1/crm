@@ -30,8 +30,8 @@
       </div>
     </div>
     <component
-      :is="flat ? 'div' : FadedScrollableDiv"
-      class="flex min-h-0 flex-1 flex-col overflow-y-auto"
+      :is="flat ? ScrollArea : FadedScrollableDiv"
+      v-bind="scrollBox"
       :data-record-scroll="flat || undefined"
     >
       <!-- a flat page keeps a cached record on screen while it reloads -->
@@ -50,7 +50,6 @@
       >
         <FieldLayout
           v-if="tabs.data"
-          v-model:tabIndex="fieldLayoutTabIndex"
           v-model:tabName="fieldLayoutTabName"
           :tabs="tabs.data"
           :data="document.doc"
@@ -78,7 +77,7 @@ import EditIcon from '@/components/Icons/EditIcon.vue'
 import DataFieldsModal from '@/components/Modals/DataFieldsModal.vue'
 import FieldLayout from '@/components/FieldLayout/FieldLayout.vue'
 import FadedScrollableDiv from '@/components/FadedScrollableDiv.vue'
-import { Badge, createResource } from 'frappe-ui'
+import { Badge, ScrollArea, createResource } from 'frappe-ui'
 import LoadingIndicator from '@/components/Icons/LoadingIndicator.vue'
 import { usersStore } from '@/stores/users'
 import { useDocument } from '@/data/document'
@@ -93,11 +92,16 @@ const props = defineProps({
   flat: { type: Boolean, default: false },
 })
 
+const scrollBox = computed(() =>
+  props.flat
+    ? {
+        class: 'min-h-0 flex-1',
+        viewportClass: '[&>div]:flex [&>div]:min-h-full [&>div]:flex-col',
+      }
+    : { class: 'flex min-h-0 flex-1 flex-col overflow-y-auto' },
+)
+
 const emit = defineEmits(['beforeSave', 'afterSave'])
-const fieldLayoutTabIndex = defineModel('fieldLayoutTabIndex', {
-  type: Number,
-  default: 0,
-})
 const fieldLayoutTabName = defineModel('fieldLayoutTabName', {
   type: String,
   default: '',
@@ -140,6 +144,7 @@ watch(fieldLayoutTabName, (tabName) => {
 
 const tabs = createResource({
   url: 'crm.fcrm.doctype.crm_fields_layout.crm_fields_layout.get_fields_layout',
+  method: 'GET',
   cache: ['DataFields', props.doctype],
   params: { doctype: props.doctype, type: 'Data Fields' },
   auto: true,

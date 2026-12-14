@@ -4,10 +4,11 @@
     <router-view v-else-if="$route.name === 'Setup'" />
     <!-- no shell until the first route resolves, which may be the setup -->
     <Layout v-else-if="session.isLoggedIn && $route.name" class="isolate">
-      <router-view :key="getViewKey($route)" />
+      <router-view :key="getViewKey(pageRoute)" :route="pageRoute" />
     </Layout>
     <Dialogs />
     <DoctypeModals />
+    <RecordDialog />
     <EventNotificationPopup />
     <TaskDuePopup v-if="session.isLoggedIn" />
   </FrappeUIProvider>
@@ -18,21 +19,23 @@ import NotPermitted from '@/pages/NotPermitted.vue'
 import EventNotificationPopup from '@/components/EventNotificationPopup.vue'
 import TaskDuePopup from '@/components/TaskDuePopup.vue'
 import DoctypeModals from '@/components/Modals/DoctypeModals.vue'
+import RecordDialog from '@/components/Modals/RecordDialog.vue'
 import { Dialogs } from '@/utils/dialogs'
 import { sessionStore } from '@/stores/session'
-import { FrappeUIProvider, setConfig, useColorScheme } from 'frappe-ui'
+import { FrappeUIProvider, setConfig } from 'frappe-ui'
 import { layoutFor } from '@/components/Layouts/layouts'
+import { usePageRoute } from '@/composables/pageRoute'
+import { useDialogSubmitKey } from '@/composables/dialogSubmitKey'
+import { getViewPath } from '@/components/GenericRecord/customize/arrangeModeUrl'
 import { computed, provide } from 'vue'
 
 const session = sessionStore()
 provide('session', session)
 
-const { setColorScheme } = useColorScheme()
-if (!localStorage.getItem('theme')) {
-  setColorScheme('light')
-}
-
 const Layout = computed(() => layoutFor(window.innerWidth))
+const pageRoute = usePageRoute()
+// ⌘↵ presses the primary button of the dialog on top
+useDialogSubmitKey()
 
 setConfig('systemTimezone', window.timezone?.system || null)
 setConfig('localTimezone', window.timezone?.user || null)
@@ -42,6 +45,6 @@ setConfig('translatedMessages', window.translated_messages || {})
 function getViewKey(route) {
   const { viewKey } = route.meta
   if (typeof viewKey === 'function') return viewKey(route)
-  return viewKey || route.fullPath.split('#')[0]
+  return viewKey || getViewPath(route.fullPath)
 }
 </script>

@@ -22,7 +22,7 @@
     </div>
     <div
       class="flex flex-col gap-2 border cursor-pointer border-outline-elevation-2 rounded-5 bg-surface-elevation-1 px-3 py-2.5 text-ink-gray-9"
-      @click="showCallLogDetailModal = true"
+      @click="openRecordDialog(router, 'CRM Call Log', call)"
     >
       <div class="flex items-center justify-between">
         <div class="inline-flex gap-2 items-center text-base-medium">
@@ -77,21 +77,13 @@
         />
       </div>
       <div
-        v-if="
-          call.show_recording &&
-          call.recording_url &&
-          callLog?.data?.recording_url_path
-        "
+        v-if="call.show_recording && call.recording_url_path"
         class="flex flex-col items-center justify-between"
         @click.stop
       >
-        <AudioPlayer :src="callLog.data.recording_url_path" />
+        <AudioPlayer :src="call.recording_url_path" />
       </div>
     </div>
-    <CallLogDetailModal
-      v-model="showCallLogDetailModal"
-      v-model:callLog="callLog"
-    />
   </div>
 </template>
 <script setup>
@@ -100,31 +92,19 @@ import CalendarIcon from '@/components/Icons/CalendarIcon.vue'
 import DurationIcon from '@/components/Icons/DurationIcon.vue'
 import MultipleAvatar from '@/components/MultipleAvatar.vue'
 import AudioPlayer from '@/components/Activities/AudioPlayer.vue'
-import CallLogDetailModal from '@/components/Modals/CallLogDetailModal.vue'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'
 import { getCallStatusLabel, statusColorMap } from '@/utils/callLog.js'
 import { formatDate } from '@/utils'
-import { Avatar, Badge, createResource } from 'frappe-ui'
-import { computed, ref, watch } from 'vue'
+import { openRecordDialog } from '@/utils/recordDialogOpen'
+import { Avatar, Badge } from 'frappe-ui'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 
 const props = defineProps({
   activity: { type: Object, default: () => ({}) },
 })
 
-// follow the prop: a reload of the activity list passes in a fresh object
+// athen: follow the prop, so a live reload of the timeline (call status changing) shows the new values
 const call = computed(() => props.activity)
-
-const callLog = createResource({
-  url: 'crm.fcrm.doctype.crm_call_log.crm_call_log.get_call_log',
-  params: { name: props.activity.name },
-  cache: ['call_log', props.activity.name],
-  auto: true,
-})
-
-// keep the detail modal current while a live call changes status
-watch(
-  () => call.value.status,
-  () => callLog.reload(),
-)
-const showCallLogDetailModal = ref(false)
+const router = useRouter()
 </script>

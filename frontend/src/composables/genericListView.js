@@ -1,11 +1,14 @@
 import { syncFiltersWithRoute } from '@/composables/genericListRoute'
+import { takeGroupByRequest } from '@/composables/groupByRequest'
 import { isPhone } from '@/composables/phone'
+import { trackCachedList } from '@/data/listCache'
 import { sessionStore } from '@/stores/session'
 import { viewsStore } from '@/stores/views'
+import { CARDS_PAGE_SIZES } from '@/utils/cards'
 import { getBuiltInPage } from '@/utils/doctypeRoutes'
 import { getOrderBy, getSort } from '@/utils/genericList'
+import { getKanbanExtraFields } from '@/utils/kanbanCard'
 import {
-  createListMemory,
   getBareLikeCondition,
   getCrmColumns,
   getExtraFields,
@@ -13,11 +16,13 @@ import {
   getKanbanData,
   getKanbanSettingsColumns,
   getLatestOnlyFetcher,
+  getPagedListFetcher,
   getQueryFilters,
   getResponseState,
   getSavedViewState,
   getStoredPageSize,
   getWireFilters,
+  isSameFilter,
   resolveCurrentUser,
   storePageSize,
 } from '@/utils/genericListView'
@@ -27,7 +32,7 @@ import {
   serializeFilters,
 } from '@framework/ui/components/Filter'
 import { call, createResource, frappeRequest, toast } from 'frappe-ui'
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue'
 
 const SETTING_KEYS = [
   'columns',
@@ -36,16 +41,23 @@ const SETTING_KEYS = [
   'titleField',
   'cardFields',
   'kanbanColumns',
+  'groupBySettings',
 ]
 // the list counts up to this many records; the user can ask for the exact number
 const COUNT_LIMIT = 1000
-// survives the page's remount, so coming back draws the last rows at once
-const listMemory = createListMemory()
+// where each list was scrolled when a record opened from it, for this tab only
+const scrollTops = new Map()
 
 /**
  * The generic list page's view: filters, sort and settings seeded from the open
  * view, sent to get_list_view / get_kanban_view on every change.
- * A standard view keeps its filters in the URL; a saved view holds them until saved.
+ * A standard view saves its filters for the user at once and shows them in the
+ * URL; a URL with no filters opens it with the saved ones. A saved view holds
+ * its filters until saved.
+ * `extraFilters` (a page filter, the list's switches) go to the server with the
+ * user's filters but are never shown, saved or put in the URL; the page
+ * filter's own URL keys are `pageQueryKeys`. `fetchFields` are fields the
+ * rows load besides their columns: the list script's `fetch`.
  */
 export function useGenericListView({
   doctype,
@@ -54,6 +66,9 @@ export function useGenericListView({
   meta,
   route,
   router,
+  extraFilters = computed(() => ({})),
+  fetchFields = computed(() => []),
+  pageQueryKeys = [],
 }) {
   const isKanban = viewType === 'kanban'
   const { views, getView, reload: reloadViews } = viewsStore()
@@ -63,13 +78,19 @@ export function useGenericListView({
   const settings = reactive(
     Object.fromEntries(SETTING_KEYS.map((k) => [k, null])),
   )
-  const pageSize = ref(getStoredPageSize(doctype) || 20)
+  // a Cards view offers fewer rows a page: a card's body is a long field
+  const maxPageSize =
+    viewType === 'cards' ? Math.max(...CARDS_PAGE_SIZES) : Infinity
+  const pageSize = ref(Math.min(getStoredPageSize(doctype) || 20, maxPageSize))
   const pageLength = ref(pageSize.value)
   // true from a load until the latest load ends; resource.loading turns false
   // as soon as any replaced load ends
   const loading = ref(false)
   const exactTotal = ref(null)
-  const memoryKey = JSON.stringify([doctype, viewType, viewName])
+  // this page's answer; the shared resource may hold rows for other filters
+  const data = shallowRef(null)
+  const error = shallowRef(null)
+  const listKey = ['crm-generic-list', doctype, viewType, viewName || null]
   let scrollTopToRestore = null
   // the settings as the first response left them: what "modified" compares to
   const baseline = ref(null)
@@ -78,9 +99,15 @@ export function useGenericListView({
   const listModel = reactive({ data: null, reload: load })
 
   const fields = computed(() => meta.value?.fields || [])
-  const filters = computed(() =>
+  // the user's own filters: the chips, a standard view's URL, a saved view
+  const userFilters = computed(() =>
     getFilterDict(serializeFilters(conditions.value)),
   )
+  // what the server gets for the rows, counts, export and breakdown
+  const filters = computed(() => ({
+    ...extraFilters.value,
+    ...userFilters.value,
+  }))
   const orderBy = computed(() => getOrderBy(sort.value) || null)
   const savedView = computed(() =>
     viewName ? getView(viewName) : getView(null, viewType, doctype),
@@ -96,19 +123,18 @@ export function useGenericListView({
     cache: ['crm-list-scripts', doctype],
     auto: !!doctype,
   })
+  // one resource per view, kept in IndexedDB: a reload or a new tab draws the
+  // last rows at once. frappe-ui returns the first mount's resource for a key,
+  // so this mount's callbacks go with each fetch, not in these options.
   const resource = createResource({
     url: isKanban
       ? 'crm.api.list_view.get_kanban_view'
       : 'crm.api.list_view.get_list_view',
-    makeParams: () => getParams(),
+    cache: listKey,
     // only the latest request's answer counts, success or error
-    resourceFetcher: getLatestOnlyFetcher(frappeRequest),
-    onSuccess: onResponse,
-    // the page shows Not permitted itself
-    onError: (error) =>
-      error.exc_type !== 'PermissionError' &&
-      toast.error(error.messages?.[0] || __('Could not load the list')),
+    resourceFetcher: getLatestOnlyFetcher(getPagedListFetcher(frappeRequest)),
   })
+  trackCachedList(doctype, listKey)
 
   // every change of the request loads again, once the view is seeded; a
   // column's width changes no record, so it loads nothing
@@ -116,6 +142,11 @@ export function useGenericListView({
   let loadedKey = null
   let hasLoaded = false
   let latestRequest = null
+  // set by this page's first answer; until then the cached rows may be drawn
+  let answered = false
+  let stopCached = null
+  // init() may run from a watcher, outside this page's scope
+  onScopeDispose(() => stopCached?.(), true)
   const requestKey = computed(() => {
     const params = getParams()
     const columns = params.columns?.map((c) => ({ ...c, width: undefined }))
@@ -123,10 +154,22 @@ export function useGenericListView({
   })
   watch(requestKey, (key) => seeded && key !== loadedKey && load())
 
-  async function init() {
-    await Promise.allSettled([views.promise, scripts.promise])
+  /**
+   * Draw the cached rows, then load once `ready` (the list script) settles:
+   * its switches and fetch fields go in the first request.
+   */
+  async function init(ready) {
+    // after a reload the cached rows come from IndexedDB a moment later; a
+    // script's switch filters come later too
+    stopCached = watch(
+      [() => resource.data, savedView, () => JSON.stringify(filters.value)],
+      showCached,
+      { immediate: true },
+    )
+    await Promise.allSettled([views.promise, scripts.promise, ready])
     seed()
-    showRemembered()
+    // the drawn rows keep their columns until the refresh answers
+    if (data.value) onResponse(data.value)
     seeded = true
     load()
   }
@@ -137,38 +180,49 @@ export function useGenericListView({
     if (hasLoaded) resource.abort()
     hasLoaded = true
     loading.value = true
+    error.value = null
     // a reload may follow a change to the records; ask for the exact total again
     exactTotal.value = null
-    // onError and resource.error already handle a failed load
-    const request = resource.reload().catch(() => {})
+    const request = resource
+      .fetch(getParams(), { onSuccess: onLoad, onError: onLoadError })
+      // onLoadError already handles a failed load
+      .catch(() => {})
     latestRequest = request
     request.then(() => request === latestRequest && (loading.value = false))
   }
 
-  /** The last answer for these filters, drawn until the load refreshes it. */
-  function showRemembered() {
-    const entry = listMemory.get(memoryKey)
-    if (!entry || entry.filters !== JSON.stringify(filters.value)) return
-    if (entry.pageLength) pageLength.value = entry.pageLength
-    scrollTopToRestore = entry.scrollTop
-    resource.setData(entry.data)
-    onResponse(entry.data)
+  function onLoad(response) {
+    answered = true
+    stopCached?.()
+    onResponse(response)
   }
 
-  function remember(data) {
-    const params = resource.params || {}
-    listMemory.set(memoryKey, {
-      filters: JSON.stringify(params.filters || {}),
-      pageLength: params.page_length,
-      data,
-      scrollTop: null,
-    })
+  function onLoadError(loadError) {
+    error.value = loadError
+    // the page shows Not permitted itself
+    if (loadError.exc_type === 'PermissionError') return
+    toast.error(loadError.messages?.[0] || __('Could not load the list'))
   }
 
-  /** Where the rows were scrolled to, kept with the last answer for the next visit. */
+  /** The cached answer for these filters, drawn until this page's own answer. */
+  function showCached() {
+    const cached = resource.data
+    if (answered || !cached || (viewName && !savedView.value)) return
+    if (!seeded) setFilters(getSeedFilters())
+    const cachedFilters = JSON.stringify(cached.view?.filters || {})
+    if (cachedFilters !== JSON.stringify(filters.value)) return
+    // the refresh asks for as many rows as are drawn
+    const drawn = cached.records?.length || 0
+    if (!isKanban && drawn > pageLength.value) {
+      pageLength.value = drawn
+    }
+    scrollTopToRestore = scrollTops.get(JSON.stringify(listKey)) ?? null
+    onResponse(cached)
+  }
+
+  /** Where the rows were scrolled to, for the next visit in this tab. */
   function saveScrollTop(scrollTop) {
-    const entry = listMemory.get(memoryKey)
-    if (entry) entry.scrollTop = scrollTop
+    scrollTops.set(JSON.stringify(listKey), scrollTop)
   }
 
   /** The scroll position to put back once the remembered rows render, given once. */
@@ -207,6 +261,7 @@ export function useGenericListView({
         title_field: settings.titleField,
         card_fields: settings.cardFields,
         kanban_columns: settings.kanbanColumns,
+        fields: [...getKanbanExtraFields(meta.value), ...fetchFields.value],
       }
     }
     return {
@@ -216,29 +271,59 @@ export function useGenericListView({
       count_limit: isPhone.value ? 0 : Math.max(COUNT_LIMIT, pageLength.value),
       view_type: viewType,
       group_by_field: viewType === 'group_by' ? settings.groupByField : null,
-      columns: settings.columns,
-      fields: getExtraFields(meta.value),
+      // a card shows the fields its cards.js names (fetchFields), not columns
+      columns: viewType === 'cards' ? null : settings.columns,
+      fields: [...getExtraFields(meta.value), ...fetchFields.value],
     }
   }
 
   function seed() {
     const state = getSavedViewState(savedView.value)
-    setFilters(viewName ? state.filters : getQueryFilters(route.query))
+    setFilters(getSeedFilters())
     sort.value = state.orderBy ? getSort(state.orderBy) : []
     for (const key of SETTING_KEYS) settings[key] = state[key] ?? null
     baseline.value = null
+    takeGroupBy()
   }
 
-  function onResponse(data) {
-    if (data !== listMemory.get(memoryKey)?.data) remember(data)
+  // the list view's header menu opened this standard Group by view for a field:
+  // it groups by it at once, and saves it once the view has loaded
+  let groupByToSave = false
+  function takeGroupBy() {
+    if (viewType !== 'group_by' || viewName) return
+    const fieldname = takeGroupByRequest(doctype)
+    if (!fieldname) return
+    settings.groupByField = fieldname
+    groupByToSave = true
+  }
+
+  /** A standard view's URL filters, else the view's saved ones. */
+  function getSeedFilters() {
+    const saved = getSavedViewState(savedView.value).filters || {}
+    if (viewName) return saved
+    const query = getQueryFilters(route.query, pageQueryKeys)
+    return Object.keys(query).length ? query : saved
+  }
+
+  function onResponse(response) {
+    data.value = response
     // the defaults the server filled in are what it just answered
-    if (fillFromResponse(getResponseState(data))) loadedKey = requestKey.value
-    if (!baseline.value) baseline.value = getViewKey()
+    if (fillFromResponse(getResponseState(response))) {
+      loadedKey = requestKey.value
+    }
+    if (!baseline.value) {
+      baseline.value = getViewKey()
+      if (groupByToSave) {
+        groupByToSave = false
+        standardSave = standardSave.then(saveStandardView)
+      }
+    }
     if (isKanban) {
-      kanban.value = { data: getKanbanData(data, settings.kanbanColumns || []) }
+      const columns = settings.kanbanColumns || []
+      kanban.value = { data: getKanbanData(response, columns) }
       return
     }
-    listModel.data = { ...data, list_script: scripts.data?.list_script }
+    listModel.data = { ...response, list_script: scripts.data?.list_script }
   }
 
   // where the client sent nothing the server picked a default; keep it
@@ -265,7 +350,7 @@ export function useGenericListView({
     )
   }
 
-  /** The saved settings as one string; a standard view's filters are not part of it. */
+  /** The saved settings as one string. */
   function getSettingsKey() {
     return JSON.stringify([
       orderBy.value,
@@ -277,7 +362,7 @@ export function useGenericListView({
   }
 
   function getViewKey() {
-    return JSON.stringify([viewName ? filters.value : {}, getSettingsKey()])
+    return JSON.stringify([userFilters.value, getSettingsKey()])
   }
 
   function getViewPayload() {
@@ -292,28 +377,24 @@ export function useGenericListView({
       type: viewType,
       // a moved built-in page's route name, so its old views keep matching
       route_name: getBuiltInPage(doctype)?.list || '',
-      filters: viewName ? filters.value : {},
+      filters: userFilters.value,
       order_by: orderBy.value,
       group_by_field: settings.groupByField,
       column_field: settings.columnField,
       title_field: settings.titleField,
       kanban_fields: settings.cardFields || [],
       kanban_columns: getKanbanSettingsColumns(settings.kanbanColumns || []),
+      group_by_settings: settings.groupBySettings,
       columns,
       rows: [...new Set(rows)],
       load_default_columns: false,
     }
   }
 
-  /** What Create View saves: the open view as shown, a standard view's URL filters too. */
-  function getNewViewPayload() {
-    return { ...getViewPayload(), filters: filters.value }
-  }
-
-  // a standard view saves each change of its settings at once, one save after
-  // another, so two quick changes never create two standard views
+  // a standard view saves each change of its filters and settings at once, one
+  // save after another, so two quick changes never create two standard views
   let standardSave = Promise.resolve()
-  watch(getSettingsKey, () => {
+  watch(getViewKey, () => {
     if (viewName || !baseline.value || baseline.value === getViewKey()) return
     baseline.value = getViewKey()
     standardSave = standardSave.then(saveStandardView)
@@ -332,21 +413,28 @@ export function useGenericListView({
   }
 
   async function saveView() {
-    // group_by_settings belongs to ViewControls; send it back untouched
-    const { name, label, icon, group_by_settings } = savedView.value
+    const { name, label, icon } = savedView.value
     await call('crm.fcrm.doctype.crm_view_settings.crm_view_settings.update', {
-      view: { ...getViewPayload(), name, label, icon, group_by_settings },
+      view: { ...getViewPayload(), name, label, icon },
     })
     await reloadViews()
     baseline.value = getViewKey()
   }
 
-  if (!viewName) syncFiltersWithRoute({ filters, setFilters, route, router })
+  if (!viewName) {
+    syncFiltersWithRoute({
+      filters: userFilters,
+      setFilters,
+      route,
+      router,
+      pageQueryKeys,
+    })
+  }
 
   /** A clicked cell narrows the list to its value; a clicked value again clears it. */
   function filterBy(fieldname, value) {
-    const dict = { ...filters.value }
-    if (value == null || value === '' || dict[fieldname] === value) {
+    const dict = { ...userFilters.value }
+    if (value == null || value === '' || isSameFilter(dict[fieldname], value)) {
       delete dict[fieldname]
     } else {
       dict[fieldname] = value
@@ -382,12 +470,15 @@ export function useGenericListView({
   return {
     doctype,
     resource,
+    data,
+    error,
     listModel,
     kanban,
     conditions,
     sort,
     settings,
     filters,
+    userFilters,
     orderBy,
     pageSize,
     loading,
@@ -399,8 +490,8 @@ export function useGenericListView({
     seed,
     saveView,
     getViewPayload,
-    getNewViewPayload,
     filterBy,
+    setFilters,
     clearFilters,
     getExactTotal,
     saveScrollTop,

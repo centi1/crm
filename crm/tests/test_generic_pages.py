@@ -136,7 +136,7 @@ class TestGenericPages(IntegrationTestCase):
 			lambda doctype: list_view.get_list_view(doctype, page_length=1),
 			lambda doctype: list_view.get_kanban_view(doctype),
 			lambda doctype: record.get_activities(doctype, doctype),
-			lambda doctype: record.update_record(doctype, doctype, {}, "2026-01-01"),
+			lambda doctype: record.update_record(doctype, doctype, {}, {}),
 		)
 		for call in calls:
 			with self.assertRaises(frappe.DoesNotExistError):
@@ -180,6 +180,21 @@ class TestGenericPages(IntegrationTestCase):
 		self.assertEqual(view["view"]["column_field"], "no_of_employees")
 		self.assertEqual([column["name"] for column in view["columns"][:2]], ["1-10", "11-50"])
 
+	def test_moved_contact_views_keep_their_route_name(self):
+		saved = create(saved_view("Contact", route_name=""))
+		standard = create_or_update_standard_view(saved_view("Contact", route_name=""))
+
+		self.assertEqual(saved.route_name, "Contacts")
+		self.assertEqual(standard.route_name, "Contacts")
+
+	def test_moved_contact_takes_the_generic_defaults(self):
+		self.assertFalse(has_hand_built_page("Contact"))
+		# the meta sort, where the built-in page sorted by modified
+		self.assertEqual(
+			get_standard_view_defaults("Contact"),
+			{"order_by": "creation desc", "group_by_field": "status", "column_field": "status"},
+		)
+
 
 class TestUrlToPage(IntegrationTestCase):
 	"""get_url_to_page gives each doctype the CRM URL the router opens."""
@@ -190,14 +205,16 @@ class TestUrlToPage(IntegrationTestCase):
 
 	def test_moved_built_in_page_keeps_its_old_url(self):
 		self.assertEqual(get_url_to_page("CRM Organization", "Acme"), get_url("/crm/organizations/Acme"))
+		self.assertEqual(get_url_to_page("Contact", "Jane Doe"), get_url("/crm/contacts/Jane%20Doe"))
 
 	def test_empty_name_opens_the_list(self):
 		self.assertEqual(get_url_to_page("CRM Lead", ""), get_url("/crm/leads"))
 		self.assertEqual(get_url_to_page(READABLE, ""), get_url("/crm/todo"))
 
-	def test_built_in_page_without_a_record_page_opens_its_list(self):
-		self.assertEqual(get_url_to_page("CRM Task", "TASK-1"), get_url("/crm/tasks"))
-		self.assertEqual(get_url_to_page("FCRM Note", "NOTE-1"), get_url("/crm/notes"))
+	def test_dialog_record_has_an_address_under_its_list(self):
+		self.assertEqual(get_url_to_page("CRM Task", "TASK-1"), get_url("/crm/tasks/TASK-1"))
+		self.assertEqual(get_url_to_page("FCRM Note", "NOTE-1"), get_url("/crm/notes/NOTE-1"))
+		self.assertEqual(get_url_to_page("CRM Call Log", "CALL-1"), get_url("/crm/call-logs/CALL-1"))
 
 	def test_generic_page(self):
 		self.assertEqual(get_url_to_page(READABLE), get_url("/crm/todo"))

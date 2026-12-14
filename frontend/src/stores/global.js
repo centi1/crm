@@ -11,8 +11,9 @@ export const globalStore = defineStore('crm-global', () => {
     callMethod = value
   }
 
-  function makeCall(number) {
-    callMethod(number)
+  /** Call `number`; `medium` (Twilio or Exotel) skips the choice of medium. */
+  function makeCall(number, medium = null) {
+    callMethod(number, medium)
   }
 
   // A record with a second number (a lead's Mobile No. and Phone): ask which one to dial.

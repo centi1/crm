@@ -1,51 +1,65 @@
-<!-- The collapsed composer: Reply to the record (or Add a comment) and a comment button; a waiting draft shows its opening words, as Gameplan's minimized comment box does. -->
+<!-- The collapsed composer: Reply to the record (or Add a comment) and a Comment button; a waiting draft shows its opening words, as Gameplan's minimized comment box does. -->
 <template>
   <div
     class="flex items-center gap-1 rounded-6 bg-surface-elevation-2 py-1.5 pl-2 pr-1.5 shadow-md"
     data-composer-pill
   >
-    <button
-      type="button"
-      class="flex min-w-0 flex-1 items-center gap-2 text-left text-base text-ink-gray-5"
-      @click="emit('open', shownDraft || primary)"
+    <!-- h-7, a button's height, so a pill with no buttons is as tall as one with them;
+         the tooltip names the record key that opens the same writer -->
+    <ShortcutTooltip
+      :label="canEmail ? __('Reply') : __('Add a comment')"
+      :combo="getShortcutCombo(canEmail ? SHORTCUTS.email : SHORTCUTS.comment)"
+      :disabled="Boolean(draft)"
     >
-      <Avatar
-        :label="user.full_name || user.name"
-        :image="user.user_image"
-        size="sm"
-      />
-      <span v-if="shownDraft" class="truncate text-ink-gray-7">
-        {{ draftPreview }}
-      </span>
-      <span v-else class="truncate">
-        {{ canEmail ? __('Reply to {0}', [title]) : __('Add a comment...') }}
-      </span>
-    </button>
+      <button
+        type="button"
+        class="flex h-7 min-w-0 flex-1 items-center gap-2 text-left text-base text-ink-gray-5"
+        @click="emit('open', draft || primary)"
+      >
+        <Avatar
+          :label="user.full_name || user.name"
+          :image="user.user_image"
+          size="sm"
+        />
+        <span v-if="draft" class="truncate text-ink-gray-7">
+          {{ draftPreview }}
+        </span>
+        <span v-else class="truncate">
+          {{ canEmail ? __('Reply to {0}', [title]) : __('Add a comment...') }}
+        </span>
+      </button>
+    </ShortcutTooltip>
     <Button
-      v-if="shownDraft"
+      v-if="draft"
       icon="lucide-maximize-2"
       variant="ghost"
       size="sm"
       class="shrink-0"
       :label="draftLabel"
       :tooltip="draftLabel"
-      @click="emit('open', shownDraft)"
+      @click="emit('open', draft)"
     />
-    <Button
+    <!-- named and filled, so Comment reads as the second way to write -->
+    <ShortcutTooltip
       v-if="canEmail"
-      icon="lucide-message-square"
-      variant="ghost"
-      size="sm"
-      class="shrink-0"
-      :label="__('Add a comment')"
-      :tooltip="__('Add a comment')"
-      @click="emit('open', 'comment')"
-    />
+      :label="__('Comment')"
+      :combo="getShortcutCombo(SHORTCUTS.comment)"
+    >
+      <Button
+        iconLeft="lucide-message-square"
+        size="sm"
+        class="shrink-0"
+        :label="__('Comment')"
+        @click="emit('open', 'comment')"
+      />
+    </ShortcutTooltip>
   </div>
 </template>
 
 <script setup>
+import ShortcutTooltip from '@/components/ShortcutTooltip.vue'
 import { usersStore } from '@/stores/users'
+import { SHORTCUTS, getShortcutCombo } from '@/utils/shortcuts'
 import { Avatar } from 'frappe-ui'
 import { computed } from 'vue'
 
@@ -53,12 +67,10 @@ const props = defineProps({
   /** The record's title as the header shows it. */
   title: { type: String, required: true },
   canEmail: { type: Boolean, default: false },
-  /** The writer an unsent draft waits in: 'email', 'comment' or null. */
+  /** The closed writer an unsent draft waits in: 'email', 'comment' or null. */
   draft: { type: String, default: null },
   /** The draft's opening words. */
   draftText: { type: String, default: '' },
-  /** The writer open in the floating window, if any. */
-  writer: { type: String, default: null },
 })
 
 const emit = defineEmits(['open'])
@@ -67,10 +79,6 @@ const emit = defineEmits(['open'])
 const { getUser } = usersStore()
 const user = computed(() => getUser())
 const primary = computed(() => (props.canEmail ? 'email' : 'comment'))
-// the open writer already shows its own draft
-const shownDraft = computed(() =>
-  props.draft && props.draft !== props.writer ? props.draft : null,
-)
 // trailing dots give way to the ellipsis; a draft of only images names itself
 const draftPreview = computed(() =>
   props.draftText
